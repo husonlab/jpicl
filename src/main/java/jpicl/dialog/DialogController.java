@@ -133,6 +133,10 @@ public class DialogController {
 	@FXML
 	private TextField thetaTextField;
 	@FXML
+	private Label alphaHintLabel;
+	@FXML
+	private TextField alphaTextField;
+	@FXML
 	private Label lambdaHintLabel;
 	@FXML
 	private TextField lambdaTextField;
@@ -298,6 +302,7 @@ public class DialogController {
 		setupToolTips();
 
 		TextFieldUtils.setDouble(thetaTextField);
+		TextFieldUtils.setDouble(0, Double.MAX_VALUE, alphaTextField);
 		TextFieldUtils.setDouble(0, Double.MAX_VALUE, lambdaTextField);
 		TextFieldUtils.setDouble(gammaRateTextField);
 		TextFieldUtils.setInteger(0, Integer.MAX_VALUE, gammaCategoriesTextField);
@@ -330,7 +335,7 @@ public class DialogController {
 				2 = multilocus or CIS data with discrete gamma-distributed rate variation
 				3 = SNP data
 				4 = JC69 model for gene trees (composite likelihood under the JC69 model without the multispecies coalescent)
-				5 = CIS/multilocus (MSC-JC69) with variable population size; set Lambda (Theta is ignored)
+				5 = CIS/multilocus (MSC-JC69) with variable population size; set Alpha and Lambda (Theta is ignored)
 				"""));
 
 		includeAllSitesCheckBox.setTooltip(new Tooltip("""
@@ -359,13 +364,21 @@ public class DialogController {
 				Theta:
 				Effective population size parameter (4Nₑμ).
 				Currently this must be provided by the user as a fixed value.
-				Ignored when Model = 5 (set Lambda instead).
+				PICL versions before 1.2 effectively used this value as 2Nₑμ;
+				double it to reproduce results obtained with those versions.
+				Ignored when Model = 5 (set Alpha and Lambda instead).
+				"""));
+
+		alphaTextField.setTooltip(new Tooltip("""
+				Alpha:
+				Population-size parameter α for the CIS/multilocus model (MSC-JC69)
+				with variable population size (Model 5). The PICL examples use 10.
 				"""));
 
 		lambdaTextField.setTooltip(new Tooltip("""
 				Lambda:
-				Population-size parameter for the CIS/multilocus model (MSC-JC69)
-				with variable population size (Model 5). A reasonable default is 300.
+				Population-size parameter λ for the CIS/multilocus model (MSC-JC69)
+				with variable population size (Model 5). The PICL examples use 500.
 				"""));
 
 		gammaRateTextField.setTooltip(new Tooltip("""
@@ -433,8 +446,8 @@ public class DialogController {
 				"""));
 
 		treeSearchIterationsTextField.setTooltip(new Tooltip("""
-				Num_iter:
-				Number of iterations for the tree search.
+				Max_iter:
+				Maximum number of iterations for the tree search.
 				Used for both search methods.
 				"""));
 
@@ -671,6 +684,14 @@ public class DialogController {
 
 	public TextField getThetaTextField() {
 		return thetaTextField;
+	}
+
+	public Label getAlphaHintLabel() {
+		return alphaHintLabel;
+	}
+
+	public TextField getAlphaTextField() {
+		return alphaTextField;
 	}
 
 	public Label getLambdaHintLabel() {

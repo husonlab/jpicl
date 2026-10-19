@@ -83,6 +83,12 @@ jobs:
       # macOS wrapper uses boost::math::cyl_bessel_k (header-only). We compile
       # main.c as C, the wrapper as C++17 with the Boost include path, then
       # link with clang++ so the C++ runtime (system libc++) is pulled in.
+      #
+      # All compile steps below pass -ffp-contract=off, as PICL's own Makefile
+      # does since PICL 1.2: it stops the compiler fusing a*b+c into FMA
+      # instructions, so a given pair of seeds gives the same result on every
+      # platform (clang contracts to FMA by default on arm64, so without this
+      # flag macos-aarch64 results can differ from the other builds).
       - name: Build picl (macOS)
         if: startsWith(matrix.target, 'macos-')
         shell: bash
@@ -91,9 +97,9 @@ jobs:
           cd native/picl/src
           BOOST_INC="$(brew --prefix boost)/include"
           echo "Using Boost headers at: $BOOST_INC"
-          clang   -O2 ${{ matrix.arch_flag }} -mmacosx-version-min=11.0 \
+          clang   -O2 -ffp-contract=off ${{ matrix.arch_flag }} -mmacosx-version-min=11.0 \
                   -c main.c -o main.o
-          clang++ -O2 ${{ matrix.arch_flag }} -mmacosx-version-min=11.0 \
+          clang++ -O2 -ffp-contract=off ${{ matrix.arch_flag }} -mmacosx-version-min=11.0 \
                   -std=c++17 -I"$BOOST_INC" \
                   -c bessel_wrapper_macos.cpp -o bessel_wrapper.o
           clang++ -O2 ${{ matrix.arch_flag }} -mmacosx-version-min=11.0 \
@@ -112,8 +118,8 @@ jobs:
         run: |
           set -euo pipefail
           cd native/picl/src
-          gcc -O2 -c main.c -o main.o
-          g++ -O2 -std=c++17 -c bessel_wrapper.cpp -o bessel_wrapper.o
+          gcc -O2 -ffp-contract=off -c main.c -o main.o
+          g++ -O2 -ffp-contract=off -std=c++17 -c bessel_wrapper.cpp -o bessel_wrapper.o
           g++ -static-libgcc -static-libstdc++ \
               main.o bessel_wrapper.o -lm -o ${{ matrix.binary }}
           file ${{ matrix.binary }}
@@ -151,8 +157,8 @@ jobs:
           cd native/picl/src
           # mingw-w64-x86_64-boost puts headers on the default include path
           # (/mingw64/include), so no -I is required.
-          gcc -O2 -c main.c -o main.o
-          g++ -O2 -std=c++17 -c bessel_wrapper_macos.cpp -o bessel_wrapper.o
+          gcc -O2 -ffp-contract=off -c main.c -o main.o
+          g++ -O2 -ffp-contract=off -std=c++17 -c bessel_wrapper_macos.cpp -o bessel_wrapper.o
           g++ -static -static-libgcc -static-libstdc++ \
               main.o bessel_wrapper.o -lm -o ${{ matrix.binary }}
           file ${{ matrix.binary }}

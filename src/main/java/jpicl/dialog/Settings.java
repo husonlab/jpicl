@@ -34,7 +34,7 @@ public class Settings {
 	/**
 	 * Substitution / coalescent model. PICL codes 1 = CIS, 2 = CIS+gamma,
 	 * 3 = SNP, 4 = JC69 for gene trees, 5 = CIS/multilocus (MSC-JC69) with
-	 * variable population size (Dhruv's model; theta is ignored, lambda is used).
+	 * variable population size (Dhruv's model; theta is ignored, alpha and lambda are used).
 	 */
 	public enum Model {
 		CIS(1, "Multilocus / CIS"),
@@ -252,8 +252,9 @@ public class Settings {
 	private Model model = Model.CIS_GAMMA;
 	private String alignmentFile = "";
 	private boolean includeAllSites = true;
-	private double theta = 0.002;
-	private double lambda = 300.0;   // population-size param; required for Model 5 (MSC-JC69, variable Nₑ)
+	private double theta = 0.004;    // 4Nₑμ (PICL >= 1.2; earlier PICL effectively read 2Nₑμ)
+	private double alpha = 10.0;     // population-size param; required for Model 5 (MSC-JC69, variable Nₑ)
+	private double lambda = 500.0;   // population-size param; required for Model 5 (MSC-JC69, variable Nₑ)
 	private double gammaRate = 1.0;
 	private int gammaCategories = 4;
 
@@ -320,6 +321,14 @@ public class Settings {
 
 	public void setTheta(double v) {
 		this.theta = v;
+	}
+
+	public double getAlpha() {
+		return alpha;
+	}
+
+	public void setAlpha(double v) {
+		this.alpha = v;
 	}
 
 	public double getLambda() {
@@ -493,13 +502,15 @@ public class Settings {
 	// =================================================================
 	//  PICL settings file I/O
 	//
-	//  Format (positional, line-based):
+	//  Format (line-based; since PICL 1.2 every keyword is checked, so names
+	//  and order must match exactly):
 	//
 	//      Model: <int>
 	//      Gaps: <0|1>
 	//      Boot_type: <0|1|2>          0 = none, 1 = tree, 2 = branch-length (fixed tree)
 	//      Nboot: <int>                number of bootstrap replicates
-	//      Theta: <double>
+	//      Theta: <double>             4Nₑμ
+	//      Alpha: <double>             population-size param (Model 5; MSC-JC69)
 	//      Lambda: <double>            population-size param (Model 5; MSC-JC69)
 	//      Rate_param: <double>
 	//      Random_tree: <0|1>          1 = generate, 0 = read from file
@@ -510,7 +521,7 @@ public class Settings {
 	//      Seed2: <long>
 	//      Num_cat: <int>
 	//      Tree_search: <int>          tree-search method code
-	//      Num_iter: <long>
+	//      Max_iter: <long>            tree-search iterations
 	//      Multi_iter: <int>           multi-start iterations
 	//      Prob_bound: <double>        acceptance-probability bound
 	//      Test_incr: <int>            test increment
@@ -536,7 +547,8 @@ public class Settings {
 		 * settings files still load; never written.
 		 */
 		public static final String BOOTSTRAP_LEGACY = "Bootstrap";
-		public static final String THETA = "Theta";
+		public static final String THETA = "Theta";         // 4Nₑμ since PICL 1.2
+		public static final String ALPHA = "Alpha";         // population-size param (Model 5)
 		public static final String LAMBDA = "Lambda";        // population-size param (Model 5)
 		public static final String RATE_PARAM = "Rate_param";    // gamma rate
 		public static final String RANDOM_TREE = "Random_tree";   // 1 = generate, 0 = read
@@ -547,7 +559,12 @@ public class Settings {
 		public static final String SEED2 = "Seed2";
 		public static final String NUM_CAT = "Num_cat";       // gamma categories
 		public static final String TREE_SEARCH = "Tree_search";   // tree-search method code
-		public static final String NUM_ITER = "Num_iter";      // tree-search iterations
+		public static final String MAX_ITER = "Max_iter";      // tree-search iterations
+		/**
+		 * Legacy name of {@link #MAX_ITER} in PICL &lt; 1.2. Recognised on read
+		 * only so old settings files keep their iteration count; never written.
+		 */
+		public static final String NUM_ITER_LEGACY = "Num_iter";
 		public static final String MULTI_ITER = "Multi_iter";   // multi-start iterations
 		public static final String PROB_BOUND = "Prob_bound";   // acceptance probability bound
 		public static final String TEST_INCR = "Test_incr";    // test increment
@@ -566,9 +583,9 @@ public class Settings {
 	 * the missing values silently filled with defaults.
 	 */
 	private static final List<String> KNOWN_KEYS = List.of(
-			Key.MODEL, Key.GAPS, Key.BOOT_TYPE, Key.NBOOT, Key.THETA, Key.LAMBDA, Key.RATE_PARAM,
+			Key.MODEL, Key.GAPS, Key.BOOT_TYPE, Key.NBOOT, Key.THETA, Key.ALPHA, Key.LAMBDA, Key.RATE_PARAM,
 			Key.RANDOM_TREE, Key.OPT_BL, Key.USER_BL, Key.NUM_OPT, Key.SEED1, Key.SEED2,
-			Key.NUM_CAT, Key.TREE_SEARCH, Key.NUM_ITER, Key.MULTI_ITER, Key.PROB_BOUND,
+			Key.NUM_CAT, Key.TREE_SEARCH, Key.MAX_ITER, Key.MULTI_ITER, Key.PROB_BOUND,
 			Key.TEST_INCR, Key.OPT_SLOPE, Key.BETA, Key.VERBOSE);
 
 	/**
@@ -676,6 +693,20 @@ public class Settings {
 						 + "; please review the Boot_type and Nboot values before running.");
 		}
 
+		// ----- legacy "Num_iter" key (PICL < 1.2), renamed "Max_iter" -----
+		if (seenKeys.contains(Key.NUM_ITER_LEGACY))
+			seenKeys.add(Key.MAX_ITER);   // value was applied above; don't report it as missing
+
+		// ----- Theta changed meaning in PICL 1.2 (2Nₑμ -> 4Nₑμ); warn only -----
+		// Alpha and Max_iter first appeared in 1.2, so a file using Num_iter or
+		// lacking Alpha was written for an earlier version. Theta is ignored by Model 5.
+		boolean pre12 = seenKeys.contains(Key.NUM_ITER_LEGACY) || !seenKeys.contains(Key.ALPHA);
+		if (applied > 0 && pre12 && seenKeys.contains(Key.THETA) && settings.model != Model.CIS_VARPOP)
+			warnings.add("This file appears to have been written for a PICL version before 1.2. PICL now "
+						 + "reads Theta as 4Nₑμ, whereas earlier versions effectively used the value as 2Nₑμ. "
+						 + "To reproduce earlier results, double Theta (here from " + settings.theta + " to "
+						 + 2 * settings.theta + "). Theta was left unchanged.");
+
 		// ----- older-version detection: known keys that never appeared -----
 		if (applied > 0) {
 			var missing = new ArrayList<String>();
@@ -754,6 +785,7 @@ public class Settings {
 				s.bootstrapType = (n > 0) ? BootstrapType.BRANCH_LENGTH : BootstrapType.NONE;
 			}
 			case Key.THETA -> s.theta = Double.parseDouble(value);
+			case Key.ALPHA -> s.alpha = Double.parseDouble(value);
 			case Key.LAMBDA -> s.lambda = Double.parseDouble(value);
 			case Key.RATE_PARAM -> s.gammaRate = Double.parseDouble(value);
 			case Key.RANDOM_TREE -> s.startingTreeSource = parseBool01(value)
@@ -766,7 +798,7 @@ public class Settings {
 			case Key.SEED2 -> s.randomSeed2 = Long.parseLong(value);
 			case Key.NUM_CAT -> s.gammaCategories = Integer.parseInt(value);
 			case Key.TREE_SEARCH -> s.treeSearchMethod = TreeSearchMethod.fromCode(Integer.parseInt(value));
-			case Key.NUM_ITER -> s.treeSearchIterations = Long.parseLong(value);
+			case Key.MAX_ITER, Key.NUM_ITER_LEGACY -> s.treeSearchIterations = Long.parseLong(value);
 			case Key.MULTI_ITER -> s.multiIter = Integer.parseInt(value);
 			case Key.PROB_BOUND -> s.probBound = enforceBounds(0.0, 1.0, Double.parseDouble(value));
 			case Key.TEST_INCR -> s.testIncr = Integer.parseInt(value);
@@ -797,13 +829,14 @@ public class Settings {
 	 * Writes the canonical PICL settings format to any Writer.
 	 */
 	public void writeTo(Writer w) throws IOException {
-		// header — order matches PICL's expected layout
+		// header — names and order must match PICL's main.c exactly (checked since PICL 1.2)
 		kv(w, Key.MODEL, Integer.toString(model.code()));
 		kv(w, Key.GAPS, bool01(includeAllSites));
 		kv(w, Key.BOOT_TYPE, Integer.toString(bootstrapType.code()));
-		kv(w, Key.NBOOT, Integer.toString(bootstrapReplicates));   // MUST follow Boot_type — PICL reads it positionally
+		kv(w, Key.NBOOT, Integer.toString(bootstrapReplicates));
 		kv(w, Key.THETA, Double.toString(theta));
-		kv(w, Key.LAMBDA, Double.toString(lambda));   // MUST follow Theta — PICL reads it positionally right after Theta
+		kv(w, Key.ALPHA, Double.toString(alpha));
+		kv(w, Key.LAMBDA, Double.toString(lambda));
 		kv(w, Key.RATE_PARAM, Double.toString(gammaRate));
 		kv(w, Key.RANDOM_TREE, bool01(startingTreeSource == StartingTreeSource.GENERATE_RANDOM));
 		kv(w, Key.OPT_BL, Integer.toString(branchLengthMethod.code()));
@@ -813,7 +846,7 @@ public class Settings {
 		kv(w, Key.SEED2, Long.toString(randomSeed2));
 		kv(w, Key.NUM_CAT, Integer.toString(gammaCategories));
 		kv(w, Key.TREE_SEARCH, Integer.toString(treeSearchMethod.code()));
-		kv(w, Key.NUM_ITER, Long.toString(treeSearchIterations));
+		kv(w, Key.MAX_ITER, Long.toString(treeSearchIterations));
 		kv(w, Key.MULTI_ITER, Integer.toString(multiIter));
 		kv(w, Key.PROB_BOUND, Double.toString(probBound));
 		kv(w, Key.TEST_INCR, Integer.toString(testIncr));
@@ -886,6 +919,8 @@ public class Settings {
 		if (alignmentFile == null || alignmentFile.isBlank())
 			problems.add("Alignment file is empty.");
 		if (model != Model.CIS_VARPOP && theta <= 0) problems.add("θ must be > 0.");
+		if (model == Model.CIS_VARPOP && !(alpha > 0))
+			problems.add("α must be > 0 for the variable-population-size model (Model 5).");
 		if (model == Model.CIS_VARPOP && !(lambda > 0))
 			problems.add("λ must be > 0 for the variable-population-size model (Model 5).");
 		if (gammaCategories < 1) problems.add("Gamma categories must be ≥ 1.");

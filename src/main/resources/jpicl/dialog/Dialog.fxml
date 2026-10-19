@@ -228,10 +228,17 @@
                                             <Label fx:id="thetaHintLabel" text="fixed"/>
                                         </HBox>
 
-                                        <!-- Row 2 (left): Lambda — population-size param for Model 5 -->
-                                        <Label text="λ (variable Nₑ)" GridPane.columnIndex="0" GridPane.rowIndex="2"/>
+                                        <!-- Rows 2-3 (left): Alpha, Lambda — population-size params for Model 5 -->
+                                        <Label text="α (variable Nₑ)" GridPane.columnIndex="0" GridPane.rowIndex="2"/>
                                         <HBox alignment="CENTER_LEFT" spacing="6.0" GridPane.columnIndex="1"
                                               GridPane.rowIndex="2">
+                                            <TextField fx:id="alphaTextField" prefColumnCount="10"/>
+                                            <Label fx:id="alphaHintLabel" text="used when model = 5"/>
+                                        </HBox>
+
+                                        <Label text="λ (variable Nₑ)" GridPane.columnIndex="0" GridPane.rowIndex="3"/>
+                                        <HBox alignment="CENTER_LEFT" spacing="6.0" GridPane.columnIndex="1"
+                                              GridPane.rowIndex="3">
                                             <TextField fx:id="lambdaTextField" prefColumnCount="10"/>
                                             <Label fx:id="lambdaHintLabel" text="used when model = 5"/>
                                         </HBox>
@@ -257,6 +264,7 @@
                                             <Label fx:id="gammaCategoriesHintLabel" text="used when model = 2"/>
                                         </HBox>
                                         <rowConstraints>
+                                            <RowConstraints/>
                                             <RowConstraints/>
                                             <RowConstraints/>
                                             <RowConstraints/>

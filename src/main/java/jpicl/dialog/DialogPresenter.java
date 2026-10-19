@@ -135,6 +135,19 @@ public class DialogPresenter {
 	private Path pendingBootstrapPath;
 
 	/**
+	 * Bootstrap requested for the most recent run, captured at launch so the
+	 * result can be checked even if the user edits the settings meanwhile.
+	 */
+	private Settings.BootstrapType pendingBootstrapType = Settings.BootstrapType.NONE;
+	private int pendingBootstrapReplicates;
+
+	/**
+	 * Set by the output reader when PICL reports ranlib's "NCAT <= 1 in GENMUL",
+	 * after which PICL exits with code 0 without writing bootstrap replicates.
+	 */
+	private volatile boolean piclGenmulErrorSeen;
+
+	/**
 	 * Last successfully parsed tree root, retained so we can redraw on resize.
 	 */
 	private TreeNode lastDrawnTreeRoot;
@@ -524,9 +537,11 @@ public class DialogPresenter {
 		controller.getGammaCategoriesTextField().disableProperty().bind(notGamma);
 		controller.getGammaCategoriesHintLabel().disableProperty().bind(notGamma);
 
-		// Lambda (population size) is used only by Model 5; Theta is ignored there.
+		// Alpha and Lambda (population size) are used only by Model 5; Theta is ignored there.
 		var isVarPop = controller.getModelChoiceBox().valueProperty()
 				.isEqualTo(Settings.Model.CIS_VARPOP);
+		controller.getAlphaTextField().disableProperty().bind(isVarPop.not());
+		controller.getAlphaHintLabel().disableProperty().bind(isVarPop.not());
 		controller.getLambdaTextField().disableProperty().bind(isVarPop.not());
 		controller.getLambdaHintLabel().disableProperty().bind(isVarPop.not());
 		controller.getThetaTextField().disableProperty().bind(isVarPop);
@@ -629,6 +644,7 @@ public class DialogPresenter {
 			controller.getAlignmentFileTextField().setText(s.getAlignmentFile());
 		controller.getIncludeAllSitesCheckBox().setSelected(s.isIncludeAllSites());
 		controller.getThetaTextField().setText(Double.toString(s.getTheta()));
+		controller.getAlphaTextField().setText(Double.toString(s.getAlpha()));
 		controller.getLambdaTextField().setText(Double.toString(s.getLambda()));
 		controller.getGammaRateTextField().setText(Double.toString(s.getGammaRate()));
 		controller.getGammaCategoriesTextField().setText(Integer.toString(s.getGammaCategories()));
@@ -670,6 +686,7 @@ public class DialogPresenter {
 		s.setAlignmentFile(controller.getAlignmentFileTextField().getText());
 		s.setIncludeAllSites(controller.getIncludeAllSitesCheckBox().isSelected());
 		s.setTheta(parseDouble(controller.getThetaTextField(), s.getTheta()));
+		s.setAlpha(parseDouble(controller.getAlphaTextField(), s.getAlpha()));
 		s.setLambda(parseDouble(controller.getLambdaTextField(), s.getLambda()));
 		s.setGammaRate(parseDouble(controller.getGammaRateTextField(), s.getGammaRate()));
 		s.setGammaCategories(parseInt(controller.getGammaCategoriesTextField(), s.getGammaCategories()));
@@ -1062,6 +1079,9 @@ public class DialogPresenter {
 		this.pendingWorkOutTreePath = workOutTreePath;
 		this.pendingWorkValuesPath = workValuesPath;
 		this.pendingWorkBootstrapPath = workBootstrapPath;
+		this.pendingBootstrapType = settings.getBootstrapType();
+		this.pendingBootstrapReplicates = settings.getBootstrapReplicates();
+		this.piclGenmulErrorSeen = false;
 		try {
 			currentProcess = pb.start();
 		} catch (IOException ex) {
@@ -1085,6 +1105,7 @@ public class DialogPresenter {
 				new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
 			String line;
 			while ((line = in.readLine()) != null) {
+				if (line.contains("in GENMUL")) piclGenmulErrorSeen = true;
 				final String captured = line;
 				Platform.runLater(() -> appendOutput(captured + "\n"));
 			}
@@ -1138,11 +1159,55 @@ public class DialogPresenter {
 			if (pendingOutTreePath != null) {
 				drawTreeFromFile(pendingOutTreePath);
 			}
+			checkBootstrapReplicates();
 		} else {
 			controller.getRunStatusLabel().setText("Failed (exit " + exitCode + ")");
 			controller.getStatusLabel().setText("PICL exited with code " + exitCode);
 			if (pendingWorkDir != null)
 				appendOutput("[temporary files kept in " + pendingWorkDir + "]\n");
+		}
+	}
+
+	/**
+	 * PICL can exit with code 0 without writing all requested bootstrap replicates
+	 * (PICL 1.2 stops with "NCAT <= 1 in GENMUL" for alignments with fewer than 400
+	 * distinct site patterns). Warns the user if the bootstrap file holds fewer
+	 * replicates than were requested.
+	 */
+	private void checkBootstrapReplicates() {
+		if (pendingBootstrapType == Settings.BootstrapType.NONE || pendingBootstrapReplicates <= 0) return;
+		int produced = countBootstrapReplicates(pendingBootstrapPath, pendingBootstrapType);
+		if (produced >= pendingBootstrapReplicates) return;
+
+		var message = "PICL produced only " + produced + " of the " + pendingBootstrapReplicates
+					  + " requested bootstrap replicates.";
+		var hint = piclGenmulErrorSeen
+				? "PICL stopped with \"NCAT <= 1 in GENMUL\". This is a known problem in PICL 1.2 for alignments "
+				  + "with fewer than 400 distinct site patterns; use a longer alignment."
+				: "See the log for PICL's messages.";
+		controller.getRunStatusLabel().setText("Finished with warnings");
+		controller.getStatusLabel().setText(message);
+		appendOutput("[warning] " + message + " " + hint + "\n");
+		var alert = new Alert(Alert.AlertType.WARNING, message + "\n\n" + hint, ButtonType.OK);
+		alert.setHeaderText("Bootstrap incomplete");
+		alert.initOwner(window());
+		alert.show();
+	}
+
+	/**
+	 * Number of replicates in a PICL bootstrap file: one Newick tree per replicate
+	 * for a tree bootstrap, one line of speciation times per replicate otherwise.
+	 */
+	private static int countBootstrapReplicates(Path file, Settings.BootstrapType type) {
+		if (file == null || !Files.isReadable(file)) return 0;
+		try {
+			if (type == Settings.BootstrapType.TREE)
+				return BootstrapSupport.readReplicateTrees(file).size();
+			try (var lines = Files.lines(file)) {
+				return (int) lines.filter(line -> !line.isBlank()).count();
+			}
+		} catch (IOException | java.io.UncheckedIOException e) {
+			return 0;
 		}
 	}
 
