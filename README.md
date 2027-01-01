@@ -84,7 +84,7 @@ To bump the bundled PICL submodule to upstream's latest commit and
 record the new pointer in a jpicl commit:
 
 ```sh
-./scripts/bump-to-lauras-latest-picl.sh
+./scripts/update-picl-submodule.sh
 ```
 
 ## Project layout

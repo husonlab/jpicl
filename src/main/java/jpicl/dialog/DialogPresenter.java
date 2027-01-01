@@ -1170,7 +1170,7 @@ public class DialogPresenter {
 
 	/**
 	 * PICL can exit with code 0 without writing all requested bootstrap replicates
-	 * (PICL 1.2 stops with "NCAT <= 1 in GENMUL" for alignments with fewer than 400
+	 * (PICL 1.2 and 1.3 stop with "NCAT <= 1 in GENMUL" for alignments with fewer than 400
 	 * distinct site patterns). Warns the user if the bootstrap file holds fewer
 	 * replicates than were requested.
 	 */
@@ -1182,7 +1182,7 @@ public class DialogPresenter {
 		var message = "PICL produced only " + produced + " of the " + pendingBootstrapReplicates
 					  + " requested bootstrap replicates.";
 		var hint = piclGenmulErrorSeen
-				? "PICL stopped with \"NCAT <= 1 in GENMUL\". This is a known problem in PICL 1.2 for alignments "
+				? "PICL stopped with \"NCAT <= 1 in GENMUL\". This is a known problem in PICL for alignments "
 				  + "with fewer than 400 distinct site patterns; use a longer alignment."
 				: "See the log for PICL's messages.";
 		controller.getRunStatusLabel().setText("Finished with warnings");

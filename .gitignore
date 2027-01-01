@@ -63,3 +63,6 @@ buildNumber.properties
 # packaging/native/<target>/picl[.exe] holds the compiled PICL binaries that
 # build-picl.yml commits as the source of truth for dev mode (PiclExtractor)
 # and the installer build. They are tracked on purpose, so do NOT ignore them.
+
+# notes for AI agents (see ai/README.md); kept local, not part of the repository
+/ai/
